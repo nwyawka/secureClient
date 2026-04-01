@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notes</title>
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #12121a;
+            --border: #1e1e2e;
+            --text: #c8c8d4;
+            --muted: #666680;
+            --accent: #4a9eff;
+            --green: #22c55e;
+            --red: #ef4444;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            padding: 20px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        h2 { color: #e0e0f0; font-size: 18px; margin-bottom: 16px; text-align: center; }
+
+        .setup, .chat { display: none; }
+        .setup.active, .chat.active { display: block; }
+
+        .status {
+            text-align: center;
+            padding: 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            margin-bottom: 16px;
+        }
+        .status-ok { background: rgba(34,197,94,0.1); color: var(--green); }
+        .status-err { background: rgba(239,68,68,0.1); color: var(--red); }
+
+        input, textarea {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 13px;
+            width: 100%;
+            margin-bottom: 12px;
+        }
+        input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+
+        button {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 8px;
+        }
+        button:hover { background: #3a8ae8; }
+        button.secondary {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+        button.danger { background: var(--red); }
+
+        .messages {
+            max-height: 400px;
+            overflow-y: auto;
+            margin-bottom: 16px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px;
+        }
+
+        .msg {
+            padding: 8px 12px;
+            margin-bottom: 6px;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+        .msg-them {
+            background: var(--surface);
+            border: 1px solid var(--border);
+        }
+        .msg-me {
+            background: rgba(74,158,255,0.1);
+            border: 1px solid rgba(74,158,255,0.2);
+        }
+        .msg-meta {
+            font-size: 10px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+        .msg-text { white-space: pre-wrap; word-break: break-word; }
+
+        .compose {
+            display: flex;
+            gap: 8px;
+        }
+        .compose textarea {
+            flex: 1;
+            margin: 0;
+            resize: none;
+        }
+        .compose button {
+            width: auto;
+            padding: 10px 16px;
+            margin: 0;
+        }
+
+        .info {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 16px;
+        }
+
+        .key-display {
+            background: var(--bg);
+            border: 1px solid var(--accent);
+            border-radius: 6px;
+            padding: 12px;
+            text-align: center;
+            font-size: 11px;
+            color: var(--accent);
+            word-break: break-all;
+            margin: 12px 0;
+        }
+
+        label {
+            display: block;
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- SETUP SCREEN -->
+    <div class="setup active" id="setup">
+        <h2>&#9670; Secure Channel</h2>
+
+        <div class="info">
+            End-to-end encrypted. Messages encrypted in your browser before sending.
+            Server only sees opaque blobs. All crypto uses Web Crypto API (AES-256-GCM).
+        </div>
+
+        <label>Server URL</label>
+        <input id="server-url" placeholder="http://100.68.209.8:8080" value="" />
+
+        <label>Channel Name (shared secret — both parties must use the same)</label>
+        <input id="channel-name" placeholder="e.g., mango-delta-7729" />
+
+        <label>Passphrase (encryption key — both parties must use the same)</label>
+        <input id="passphrase" type="password" placeholder="A strong shared passphrase" />
+
+        <label>Your Tag (short identifier, e.g., "A" or "B")</label>
+        <input id="my-tag" placeholder="A" maxlength="8" />
+
+        <button onclick="connect()">Connect</button>
+
+        <div class="info" style="margin-top: 16px;">
+            <strong>How to use:</strong><br>
+            1. Agree on a channel name + passphrase with your contact (in person or via Signal)<br>
+            2. Both open this page and enter the same channel + passphrase<br>
+            3. Messages are encrypted in your browser, stored as blobs on the server<br>
+            4. Retrieved messages are decrypted in your browser, then burned on the server<br>
+            5. Server never sees plaintext — even if seized, messages are unreadable
+        </div>
+    </div>
+
+    <!-- CHAT SCREEN -->
+    <div class="chat" id="chat">
+        <h2>&#9670; <span id="channel-label"></span></h2>
+        <div id="status" class="status status-ok">Connected — encrypted</div>
+
+        <div class="messages" id="messages">
+            <div style="text-align: center; color: var(--muted); padding: 20px; font-size: 12px;">
+                No messages yet. Send one or click Refresh.
+            </div>
+        </div>
+
+        <div class="compose">
+            <textarea id="compose-input" rows="2" placeholder="Type a message..."></textarea>
+            <button onclick="sendMessage()">Send</button>
+        </div>
+
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+            <button class="secondary" onclick="refresh()" style="flex:1">Refresh</button>
+            <button class="secondary" onclick="checkPending()" style="flex:1">Check</button>
+            <button class="danger" onclick="burnAll()" style="flex:1">Burn All</button>
+        </div>
+
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+            <button class="secondary" onclick="disconnect()" style="flex:1">Disconnect</button>
+        </div>
+
+        <div id="key-info" class="key-display" style="margin-top: 16px;"></div>
+    </div>
+
+    <script>
+    // ============================================================
+    // CRYPTO — All encryption/decryption happens HERE in the browser
+    // Server never touches plaintext
+    // ============================================================
+
+    let cryptoKey = null;
+    let serverUrl = '';
+    let channelName = '';
+    let myTag = '';
+
+    async function deriveKey(passphrase, salt) {
+        const enc = new TextEncoder();
+        const keyMaterial = await crypto.subtle.importKey(
+            'raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']
+        );
+        return crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' },
+            keyMaterial,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['encrypt', 'decrypt']
+        );
+    }
+
+    async function encryptMessage(plaintext) {
+        const enc = new TextEncoder();
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const ciphertext = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv },
+            cryptoKey,
+            enc.encode(plaintext)
+        );
+        // Pack: iv (12 bytes) + ciphertext
+        const packed = new Uint8Array(12 + ciphertext.byteLength);
+        packed.set(iv, 0);
+        packed.set(new Uint8Array(ciphertext), 12);
+        return btoa(String.fromCharCode(...packed));
+    }
+
+    async function decryptMessage(b64blob) {
+        const packed = Uint8Array.from(atob(b64blob), c => c.charCodeAt(0));
+        const iv = packed.slice(0, 12);
+        const ciphertext = packed.slice(12);
+        const plaintext = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv },
+            cryptoKey,
+            ciphertext
+        );
+        return new TextDecoder().decode(plaintext);
+    }
+
+    // ============================================================
+    // UI
+    // ============================================================
+
+    async function connect() {
+        serverUrl = document.getElementById('server-url').value.trim().replace(/\/$/, '');
+        channelName = document.getElementById('channel-name').value.trim();
+        const passphrase = document.getElementById('passphrase').value;
+        myTag = document.getElementById('my-tag').value.trim() || 'A';
+
+        if (!serverUrl || !channelName || !passphrase) {
+            alert('Server URL, channel name, and passphrase are all required.');
+            return;
+        }
+
+        // Derive encryption key from passphrase + channel name as salt
+        try {
+            cryptoKey = await deriveKey(passphrase, channelName);
+        } catch (e) {
+            alert('Failed to derive encryption key: ' + e.message);
+            return;
+        }
+
+        // Test server connection
+        try {
+            const r = await fetch(serverUrl + '/health');
+            if (!r.ok) throw new Error('Server returned ' + r.status);
+        } catch (e) {
+            alert('Cannot reach server: ' + e.message);
+            return;
+        }
+
+        // Show chat
+        document.getElementById('setup').classList.remove('active');
+        document.getElementById('chat').classList.add('active');
+        document.getElementById('channel-label').textContent = channelName;
+        document.getElementById('key-info').textContent =
+            'Channel: ' + channelName + ' | Tag: ' + myTag + ' | Encryption: AES-256-GCM (PBKDF2 derived)';
+
+        // Auto-refresh
+        refresh();
+    }
+
+    function disconnect() {
+        cryptoKey = null;
+        channelName = '';
+        serverUrl = '';
+        document.getElementById('chat').classList.remove('active');
+        document.getElementById('setup').classList.add('active');
+        document.getElementById('messages').innerHTML = '';
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('compose-input');
+        const text = input.value.trim();
+        if (!text) return;
+
+        try {
+            const blob = await encryptMessage(text);
+            const r = await fetch(serverUrl + '/api/msg/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channel: channelName, blob, sender_tag: myTag }),
+            });
+            if (!r.ok) throw new Error('Send failed: ' + r.status);
+
+            input.value = '';
+            addMessageToUI(text, myTag, new Date().toISOString(), true);
+            setStatus('Message sent (encrypted)', true);
+        } catch (e) {
+            setStatus('Send failed: ' + e.message, false);
+        }
+    }
+
+    async function refresh() {
+        try {
+            const r = await fetch(serverUrl + '/api/msg/recv', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channel: channelName }),
+            });
+            const data = await r.json();
+
+            if (data.count > 0) {
+                for (const msg of data.messages) {
+                    try {
+                        const plaintext = await decryptMessage(msg.blob);
+                        const isMe = msg.sender_tag === myTag;
+                        addMessageToUI(plaintext, msg.sender_tag, msg.created_at, isMe);
+                    } catch (e) {
+                        addMessageToUI('[Decryption failed — wrong key?]', msg.sender_tag, msg.created_at, false);
+                    }
+                }
+                setStatus(data.count + ' message(s) retrieved and burned on server', true);
+            } else {
+                setStatus('No new messages', true);
+            }
+        } catch (e) {
+            setStatus('Refresh failed: ' + e.message, false);
+        }
+    }
+
+    async function checkPending() {
+        try {
+            const r = await fetch(serverUrl + '/api/msg/check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channel: channelName }),
+            });
+            const data = await r.json();
+            setStatus(data.pending + ' message(s) pending', true);
+        } catch (e) {
+            setStatus('Check failed: ' + e.message, false);
+        }
+    }
+
+    async function burnAll() {
+        if (!confirm('Destroy ALL messages in this channel on the server?')) return;
+        try {
+            const r = await fetch(serverUrl + '/api/msg/burn', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channel: channelName }),
+            });
+            const data = await r.json();
+            setStatus(data.destroyed + ' message(s) destroyed', true);
+        } catch (e) {
+            setStatus('Burn failed: ' + e.message, false);
+        }
+    }
+
+    function addMessageToUI(text, tag, timestamp, isMe) {
+        const container = document.getElementById('messages');
+        // Remove placeholder
+        const placeholder = container.querySelector('div[style]');
+        if (placeholder && placeholder.textContent.includes('No messages')) {
+            placeholder.remove();
+        }
+
+        const div = document.createElement('div');
+        div.className = 'msg ' + (isMe ? 'msg-me' : 'msg-them');
+        div.innerHTML = '<div class="msg-text">' + escapeHtml(text) + '</div>' +
+            '<div class="msg-meta">' + escapeHtml(tag || '?') + ' · ' +
+            new Date(timestamp).toLocaleTimeString() + '</div>';
+        container.appendChild(div);
+        container.scrollTop = container.scrollHeight;
+    }
+
+    function setStatus(text, ok) {
+        const el = document.getElementById('status');
+        el.textContent = text;
+        el.className = 'status ' + (ok ? 'status-ok' : 'status-err');
+    }
+
+    function escapeHtml(s) {
+        const d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }
+
+    // Send on Enter (Shift+Enter for newline)
+    document.addEventListener('keydown', function(e) {
+        if (e.target.id === 'compose-input' && e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+    </script>
+</body>
+</html>
